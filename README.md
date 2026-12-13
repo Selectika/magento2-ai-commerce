@@ -2,7 +2,8 @@
 
 Composer module `selectika/module-ai-commerce`, Magento module `Selectika_AiCommerce`, version 0.2.0.
 The module supplies a protected catalog snapshot and the existing Selectika storefront loader,
-with an optional native commerce event bridge. All features are disabled on installation.
+with an optional native commerce event bridge and optional server-rendered agent discovery links.
+All features are disabled on installation.
 Account linking is manual in this version. This source package is not a Marketplace listing.
 
 This public repository is generated from Selectika's authoritative monorepo. Maintain changes in
@@ -226,6 +227,94 @@ Actions, both `POST` with Magento's form key and the **Selectika Overview** ACL 
 
 Each store view has a **Support report**: module and Magento versions, check results and the snapshot id. It contains no token,
 credentials or product data. The page's styles are in `view/adminhtml/web/css/overview.css`, scoped to `.slk-overview`.
+
+## Agent discovery links
+
+Crawlers and AI agents that do not run JavaScript only read the server-rendered HTML. The Selectika loader adds its
+widgets in the browser, so on its own the raw page of a Magento store points nowhere. This optional feature renders the
+pointers on the server. It is **off on installation**.
+
+On the **home page only** (layout handle `cms_index_index`) it prints four `<link>` tags in `<head>`:
+
+| rel | href | type |
+| --- | --- | --- |
+| `service-desc` | `<origin>/retailers/<retailer>/openapi.json` | `application/json` |
+| `service-doc` | `<origin>/retailers/<retailer>/agents.md` | `text/markdown` |
+| `describedby` | `<origin>/retailers/<retailer>/llms.txt` | `text/plain` |
+| `api-catalog` | `<origin>/retailers/<retailer>/api-catalog` (RFC 9727 linkset) | `application/linkset+json` |
+
+`<origin>` is the commerce service origin (default `https://mcp.selectika.com`) and `<retailer>` the Selectika retailer
+name, URL-encoded. These are the Selectika-hosted copies: a Magento store does not answer `/agents.md` or `/llms.txt`, so a
+link to the store itself would be a 404. The table is shared with the WordPress, Shopify and custom-host integrations
+(`agentDiscoveryLinks` in `@slk/lib_gam/agent-commerce` and `plugins/custom/agent-commerce/php/DiscoveryLinks.php`); inside the
+monorepo `tests/agent-discovery.php` compares this module's `Model/DiscoveryLinks.php` with that PHP helper.
+
+Enable it only once Selectika has published the retailer's hosted documents (open the four URLs first); the links must
+not point at pages that return 404.
+
+### Configuration
+
+**Stores → Configuration → Selectika → AI Commerce → Agent discovery links**, per store view. All values are public;
+nothing here is a secret and no token is stored.
+
+| Field | Default | Meaning |
+| --- | --- | --- |
+| Enable agent discovery links | No | Needs **Enable connection** = Yes and the **Selectika retailer name** (Selectika account group) |
+| Commerce service HTTPS origin | `https://mcp.selectika.com` | Plain `https://` origin; anything else is rejected on save. Separate from the cart transfer origin, which has no default |
+| Documents this store serves itself | empty | Comma-separated `agents.md`, `llms.txt`. List one only if your web server really answers it at the store's own domain root; its link then points at `https://<store host>/agents.md` instead of the hosted copy. `openapi.json` and `api-catalog` always stay hosted |
+
+Output rules, identical on every platform: nothing is printed unless both the store view's secure base URL and the
+commerce origin are plain `https://` URLs without credentials, query or fragment; every attribute is HTML-escaped; the
+retailer name is URL-encoded; a relation is never repeated. A blank origin falls back to the default.
+
+### Link response header
+
+The home page response also carries the same links as an HTTP `Link` header (RFC 8288), as **one header field** with the
+four values separated by commas. Magento's response object sends a single line for a header name that is not
+multi-valued, so four separate `Link` headers would put only the last one on the wire. If other code has already set a
+`Link` header its values are kept and relations already named there are not repeated. Nothing is sent once headers have been
+sent, and a failure is logged by exception type and never thrown.
+
+**Caching caveat.** Magento's built-in full page cache and Varnish may not replay custom response headers: a cache hit
+never reaches a controller, so the module cannot add the header then, and the built-in cache replays only the headers
+it stored when the page was built. On a reference site outside Magento the HTML links survived page caching and the `Link`
+headers did not. **The `<link>` tags are the authoritative channel; the header is a bonus on freshly built pages.**
+
+### Cache safety
+
+The output depends only on the store view and the public settings above: no session, customer, cookie, cart or request
+host. It is therefore the same for every visitor and safe inside the full page cache. The block (`Block/AgentDiscovery.php`)
+is cacheable, its cache key holds the store view, base URL, page, every setting and the module version, and it carries the
+full page cache tags `selectika_agent_discovery` and `selectika_agent_discovery_<store id>`. Saving any setting the links
+depend on (the three fields above, **Enable connection** and **Selectika retailer name**) saves through
+`Model/Config/DiscoveryCache` (the origin field uses its validating subclass `DiscoveryOrigin`), which makes Magento dispatch its standard clean-by-tag event for those tags; the built-in
+cache and Varnish observers act on that event. Magento performs that clean while it saves the setting, so a home page
+request in the same moment can still be cached with the old tags. If the home page shows old tags after a save, or after
+changing a value outside the admin (`bin/magento config:set`, `config.php`, environment variables), run
+`bin/magento cache:clean full_page block_html`.
+
+### Verify on the store
+
+```sh
+curl -s https://shop.example/ | grep -i 'rel="api-catalog"'
+curl -s https://shop.example/ | grep -Eio '<link rel="(service-desc|service-doc|describedby|api-catalog)"[^>]*>'
+curl -sI https://shop.example/ | grep -i '^link:'
+```
+
+The first two must print the tags (four lines for the second). The third may be empty on a page served from the full page
+cache; run it with a cold and a warm cache to see the caveat above. A missing tag is a configuration or theme problem. Check
+that a product or category page prints none.
+
+### Limits
+
+- Home page only. A store whose home page is another module's page or the `cms_index_defaultindex` handle prints nothing.
+- The tags need the core `head.additional` block (present in Luma, Blank and their child themes). A custom theme that
+  removes it prints nothing.
+- Tags printed by a theme or another extension are not detected. If one of these relations is already hand-placed in the
+  theme, remove it there; the module de-duplicates only inside its own table and against `Link` headers already on the response.
+- A merchant nginx rule that denies dot paths (for example `location ~ /\.`) blocks `/.well-known/` on the storefront but
+  affects neither these tags nor the hosted URLs they point at, which are served by the Selectika commerce host, not the store.
+  That is why `api-catalog` always links the hosted copy.
 
 ## Catalog export and Selectika feed configuration
 
@@ -460,6 +549,13 @@ and all nine `setup:di:compile` stages passed. This checks one specific build, n
 matrix. No database was installed: database setup/schema upgrades, storefront behavior, live feed
 requests, tracking delivery and authenticated description writes still need merchant staging tests.
 
+That verified build predates the agent discovery files (`Model/DiscoveryLinks.php`, `Model/StoreDiscovery.php`,
+`Block/AgentDiscovery.php`, `Observer/SendDiscoveryLinkHeader.php`, the two `Model/Config/Discovery*` backend models, the
+`cms_index_index` layout and template). They have not been through `setup:di:compile`, a layout merge or a storefront
+render. Their XML was validated against Magento 2.4.9's XSDs, their classes loaded against its real parent classes and the
+Link header was sent through its real response class outside a Magento installation; that is not a compatibility claim.
+Re-run the compile and the staging checks below before enabling discovery.
+
 The following development checks run from the Selectika monorepo checkout. Test helpers are
 excluded from the installable package; merchants should use their staging checks below.
 
@@ -482,7 +578,10 @@ That test loads the example mapping into the real `C_FormatConvertor` (`other`),
 
 Tests cover feed authentication, failed/empty export retention, pagination and manifest
 completeness, snapshot integrity/expiry/locking, same-parent cart variant matching, store-isolated
-event buffering, consent, runtime replay dedupe and payload allowlisting. PHP stubs test contracts;
+event buffering, consent, runtime replay dedupe and payload allowlisting. The agent discovery tests
+(`tests/agent-discovery.php`, `tests/agent-discovery-source.php`) execute the link class (table, https gate, escaping,
+relation de-duplication), the store-view service, the head block with its template, the Link header observer and the
+backend models' cache tags, and check defaults, admin group, layout, event and cache safety in the module files. PHP stubs test contracts;
 they do not replace Magento integration tests. XML checks verify well-formedness, not Magento XSDs.
 The offline package check bounds ZIP size and entry count, checks every runtime file's hash and
 path, then verifies generated Composer autoloading and module registration with a stub registrar.
@@ -492,7 +591,8 @@ two store-view snapshots; follow every authenticated page while publishing anoth
 verify bad token/HTTP/stale generation failures; compare complete feed identities and totals.
 Test full-page cache across two shoppers without private HTML, consent grant/revoke, two variants
 of the same parent, cart reload, checkout/order success reload, store switch and native-vs-widget
-analytics. Then validate one explicitly approved description through Selectika's existing review
+analytics. With discovery enabled, view the home page source with a cold and a warm full page cache and check the four tags,
+the `Link` header and that other pages print none. Then validate one explicitly approved description through Selectika's existing review
 flow and the target store-view REST readback. Source checks alone do not establish runtime readiness.
 
 Official references: [Magento module registration](https://developer.adobe.com/commerce/php/development/build/component-registration/),

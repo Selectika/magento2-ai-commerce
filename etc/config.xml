@@ -5,6 +5,7 @@
             <connection><enabled>0</enabled><retailer_name></retailer_name><publisher_id></publisher_id></connection>
             <catalog><enabled>0</enabled><color_attribute>color</color_attribute><size_attribute>size</size_attribute><extra_attributes>manufacturer,material</extra_attributes></catalog>
             <storefront><enabled>0</enabled><tracking_enabled>0</tracking_enabled><require_consent>1</require_consent></storefront>
+            <agent_discovery><enabled>0</enabled><mcp_origin>https://mcp.selectika.com</mcp_origin><storefront_documents></storefront_documents></agent_discovery>
         </selectika>
     </default>
 </config>

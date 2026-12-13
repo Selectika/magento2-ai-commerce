@@ -1,0 +1,9 @@
+<?php
+/** @var \Selectika\AiCommerce\Block\AgentDiscovery $block */
+// headHtml() escapes every attribute itself; the Magento escaper would hex-encode "/" and ":" in the hrefs, which
+// crawlers that read raw HTML without parsing entities cannot use.
+$tags = $block->headHtml();
+?>
+<?php if ($tags !== ''): ?>
+<?= /* @noEscape */ $tags . "\n" ?>
+<?php endif; ?>

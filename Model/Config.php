@@ -41,6 +41,22 @@ class Config
         return $this->encryptor->decrypt($this->value('agent_commerce/token', $storeId));
     }
 
+    /**
+     * Public settings of the home page discovery links for one store view. Off until the connection and the feature are
+     * both switched on; none of these values is a secret.
+     *
+     * @return array{enabled: bool, retailer: string, mcpOrigin: string, storefrontDocuments: string}
+     */
+    public function agentDiscovery(int $storeId): array
+    {
+        return [
+            'enabled' => $this->enabled('agent_discovery/enabled', $storeId),
+            'retailer' => $this->value('connection/retailer_name', $storeId),
+            'mcpOrigin' => $this->value('agent_discovery/mcp_origin', $storeId),
+            'storefrontDocuments' => $this->value('agent_discovery/storefront_documents', $storeId),
+        ];
+    }
+
     public function requiresConsent(int $storeId): bool
     {
         return $this->value('storefront/require_consent', $storeId) !== '0';
