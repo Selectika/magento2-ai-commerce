@@ -244,8 +244,9 @@ On the **home page only** (layout handle `cms_index_index`) it prints four `<lin
 | `api-catalog` | `<origin>/retailers/<retailer>/api-catalog` (RFC 9727 linkset) | `application/linkset+json` |
 
 `<origin>` is the commerce service origin (default `https://mcp.selectika.com`) and `<retailer>` the Selectika retailer
-name, URL-encoded. These are the Selectika-hosted copies: a Magento store does not answer `/agents.md` or `/llms.txt`, so a
-link to the store itself would be a 404. The table is shared with the WordPress, Shopify and custom-host integrations
+name, URL-encoded. These are the Selectika-hosted copies: the module does not answer `/agents.md`, and a link to the
+store's own `/llms.txt` is only printed once you list it (see **Store `/llms.txt`** below), so no tag points at a page the
+store cannot serve. The table is shared with the WordPress, Shopify and custom-host integrations
 (`agentDiscoveryLinks` in `@slk/lib_gam/agent-commerce` and `plugins/custom/agent-commerce/php/DiscoveryLinks.php`); inside the
 monorepo `tests/agent-discovery.php` compares this module's `Model/DiscoveryLinks.php` with that PHP helper.
 
@@ -263,9 +264,36 @@ nothing here is a secret and no token is stored.
 | Commerce service HTTPS origin | `https://mcp.selectika.com` | Plain `https://` origin; anything else is rejected on save. Separate from the cart transfer origin, which has no default |
 | Documents this store serves itself | empty | Comma-separated `agents.md`, `llms.txt`. List one only if your web server really answers it at the store's own domain root; its link then points at `https://<store host>/agents.md` instead of the hosted copy. `openapi.json` and `api-catalog` always stay hosted |
 
+| Answer /llms.txt from this store | Yes | Only acts while agent discovery links are enabled. The store answers `https://<store host>/llms.txt` itself (below). Switch to No on a store that already has its own llms.txt route or extension |
+
 Output rules, identical on every platform: nothing is printed unless both the store view's secure base URL and the
 commerce origin are plain `https://` URLs without credentials, query or fragment; every attribute is HTML-escaped; the
 retailer name is URL-encoded; a relation is never repeated. A blank origin falls back to the default.
+
+### Store `/llms.txt`
+
+Some agent audits (Lighthouse Agentic Browsing's `llms-txt`) and crawlers look for `/llms.txt` on the store's own domain,
+not on the commerce host. With discovery enabled and **Answer /llms.txt from this store** = Yes (the default), the module
+answers that URL with a short Markdown index: the store name, then links to the hosted capabilities document, MCP endpoint,
+OpenAPI description, API catalog, agent instructions and full instructions, and the storefront. It lists **no tool or
+capability**: which tools exist for a store follows its current setup, and the hosted capabilities document is the
+authority. It is built from the store view and these public settings only (`Model/LlmsText.php`, dependency-free), as
+`text/plain; charset=UTF-8` with `Cache-Control: public, max-age=300`.
+
+- **Route:** `Controller/Router.php` matches the exact path `llms.txt` (registered in `etc/frontend/di.xml`, sort order 70, after
+  Magento's URL rewrite, standard and CMS routers, so a merchant's rewrite or CMS page for `llms.txt` wins) and forwards it to
+  `selectika/llms/index`; the standard router dispatches the forwarded request. It matches nothing else and only while the
+  store view has a document to show; otherwise Magento's normal 404 applies. Placed before the standard router it would
+  re-match on every pass and end in "Front controller reached 100 router match iterations". A real `llms.txt` file at the web root is served by
+  the web server before Magento runs and always wins.
+- **Name:** the store name customers see (**Stores → Configuration → General → Store Information → Store Name**, else the
+  store group name, often "Main Website Store": set the Store Name), reduced to one safe line: control characters, brackets and angle brackets removed, 100 characters at most.
+- **The head tag does not change by itself.** `describedby` keeps pointing at the hosted copy until you list `llms.txt` under
+  **Documents this store serves itself**; do that only after `curl` below returns the document, so no tag ever points at a
+  page the store does not serve.
+- **Cache:** the response carries `public, max-age=300` and the discovery cache tags, which a tag-aware cache such as Varnish
+  honours. Magento's built-in full page cache only stores responses that carry `s-maxage`, so it probably does not store this
+  one (untested); the five-minute browser/CDN lifetime then bounds how stale a changed setting can look.
 
 ### Link response header
 
@@ -296,6 +324,7 @@ changing a value outside the admin (`bin/magento config:set`, `config.php`, envi
 ### Verify on the store
 
 ```sh
+curl -si https://shop.example/llms.txt | head -12   # 200, text/plain, starts with the store name
 curl -s https://shop.example/ | grep -i 'rel="api-catalog"'
 curl -s https://shop.example/ | grep -Eio '<link rel="(service-desc|service-doc|describedby|api-catalog)"[^>]*>'
 curl -sI https://shop.example/ | grep -i '^link:'
@@ -306,6 +335,11 @@ cache; run it with a cold and a warm cache to see the caveat above. A missing ta
 that a product or category page prints none.
 
 ### Limits
+
+- `/llms.txt` needs the web server to hand the path to Magento (the default Magento nginx and Apache rules do: no file, so
+  `index.php`). A rule that denies or rewrites `.txt` paths, a CDN or WAF block, or a store whose root already serves its own
+  file changes the result; check with `curl -i https://shop.example/llms.txt`. Not yet run in a real Magento build: the
+  router forward, the full page cache behaviour of the raw response and the store-name lookup are covered by stubs only.
 
 - Home page only. A store whose home page is another module's page or the `cms_index_defaultindex` handle prints nothing.
 - The tags need the core `head.additional` block (present in Luma, Blank and their child themes). A custom theme that

@@ -3,9 +3,9 @@
   "distribution": "Selectika/magento2-ai-commerce",
   "package": "selectika/module-ai-commerce",
   "sourcePath": "plugins/magento",
-  "sourceSha": "ed01c38fc5a005a3ed9386c3b62626fc1b3b6c47",
+  "sourceSha": "d97a3fc07e9cdcd34f0b116eef2d6af102561244",
   "version": "0.2.0",
-  "contentSha256": "5e0b9c4d5b88a08a531b9045cea1db6d66ed47550cac75c675b40a80ded1abc9",
+  "contentSha256": "6377bf8cd0c6b890d164568fa007ad46640d061a5bf201611b068320081dbbbc",
   "files": [
     {
       "path": ".gitattributes",
@@ -78,6 +78,16 @@
       "sha256": "807de0fb504a4d577565aaf96ce53329de89e66998a3f0cdd563652b7d191742"
     },
     {
+      "path": "Controller/Llms/Index.php",
+      "mode": "100644",
+      "sha256": "3c58568cd4d8f490b481042d3e5bb7aab47ef80c23a13652930677b3e44be819"
+    },
+    {
+      "path": "Controller/Router.php",
+      "mode": "100644",
+      "sha256": "67050503adccb52a5496884b4fb2988bf43faef61b3d0f646cdaf99a1df0cc00"
+    },
+    {
       "path": "Cron/ExportCatalog.php",
       "mode": "100644",
       "sha256": "7bdf9c0c8b3ae0dd71b8aee3d948e3aadbba3734107da5cec4cc68febcc3b495"
@@ -110,7 +120,7 @@
     {
       "path": "Model/Config.php",
       "mode": "100644",
-      "sha256": "c2d8275a328b8a026639f70db326b56332bb0c00dd9865c78d11e78ef6160309"
+      "sha256": "9ead12df849f685e9b2f5a1f4f5df4bde472054dedf1a1d134bce76e07678228"
     },
     {
       "path": "Model/Config/DiscoveryCache.php",
@@ -130,7 +140,7 @@
     {
       "path": "Model/DiscoveryLinks.php",
       "mode": "100644",
-      "sha256": "7d9bab4e09bf6e79862335e75477979c77893ac4df76e6a8f63f42ae19543d69"
+      "sha256": "18cf84bcd9e0d413d961d7acde24a7710e08c21eee5be760a2460d6b89c4eb99"
     },
     {
       "path": "Model/EventBuffer.php",
@@ -158,6 +168,11 @@
       "sha256": "ee800e7a243ec2f210247e56d8d75fa338bc73e491a983dfcc551ee94f243b22"
     },
     {
+      "path": "Model/LlmsText.php",
+      "mode": "100644",
+      "sha256": "7dc8abc303e19ef72deb09b659f8cb5ee50429e22bbd80fe9f63961dab33e183"
+    },
+    {
       "path": "Model/SnapshotStore.php",
       "mode": "100644",
       "sha256": "f3fa45015a855b89198b1914aff765a665ef3227b072c6396827b8b3e509ab63"
@@ -165,7 +180,7 @@
     {
       "path": "Model/StoreDiscovery.php",
       "mode": "100644",
-      "sha256": "f7e0ce0271ac2536d2828530f1fb35839972e6b99b7a1a5590d49ab3752a2e42"
+      "sha256": "60771b8bbbc9fa62618b8fb36ed9d64564f19486d7ff3c64407f5a653d3c8f33"
     },
     {
       "path": "Observer/CartAdded.php",
@@ -185,7 +200,7 @@
     {
       "path": "README.md",
       "mode": "100644",
-      "sha256": "2226fbc44ee5949add86ba1fad9b00029a1998077d1bfab3bb63aed6bc8f0afe"
+      "sha256": "8a52a61aa323a0e968ac7543ffc3c6da059e2e8deb8253c9d51660fef78e4707"
     },
     {
       "path": "composer.json",
@@ -210,12 +225,12 @@
     {
       "path": "etc/adminhtml/system.xml",
       "mode": "100644",
-      "sha256": "7a9a52de188d8810e841c9ca247ecc5a57c944a81a1fc57d1a8a6fc4e7a32c77"
+      "sha256": "84d319763b71dd8625b52633cb4f68afe4b2e4c49b297a254c8859eb49b56770"
     },
     {
       "path": "etc/config.xml",
       "mode": "100644",
-      "sha256": "0214040f1f9e31141105a320d50fbeeed0cdb54d4553ec58fd6337e913a5bb57"
+      "sha256": "9ef2f56c255271bc45de3a950fd7e2aba52b68f6f15e7cd3f0593c65314fc453"
     },
     {
       "path": "etc/crontab.xml",
@@ -235,7 +250,7 @@
     {
       "path": "etc/frontend/di.xml",
       "mode": "100644",
-      "sha256": "8d145aee60274aa7138580915f05c23a060fd1788aed9119e8bb26199ff66b4e"
+      "sha256": "35074043784deae42d1a25cc3beb64932df8f115c8f023299361d6d3c9d3234b"
     },
     {
       "path": "etc/frontend/events.xml",

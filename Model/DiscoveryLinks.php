@@ -45,12 +45,10 @@ class DiscoveryLinks
         array $presentRels = []
     ): array {
         $store = $this->httpsBase($storefront);
-        $service = $this->httpsBase($mcpOrigin);
-        // "." and ".." survive rawurlencode and would resolve to another path on the commerce host.
-        if ($store === null || $service === null || $retailer === '' || $retailer === '.' || $retailer === '..') {
+        $base = $this->retailerBase($mcpOrigin, $retailer);
+        if ($store === null || $base === null) {
             return [];
         }
-        $base = $service . '/retailers/' . rawurlencode($retailer);
         $own = static fn (string $document): bool => in_array($document, $storefrontDocuments, true);
         $links = [
             ['rel' => 'service-desc', 'href' => $base . '/openapi.json', 'type' => 'application/json'],
@@ -68,6 +66,20 @@ class DiscoveryLinks
             }
         }
         return $result;
+    }
+
+    /**
+     * `<origin>/retailers/<retailer>` on the commerce service: where every hosted document and endpoint of the retailer
+     * lives. Null unless the origin is a plain https base and the retailer is a usable name.
+     */
+    public function retailerBase(string $mcpOrigin, string $retailer): ?string
+    {
+        $service = $this->httpsBase($mcpOrigin);
+        // "." and ".." survive rawurlencode and would resolve to another path on the commerce host.
+        if ($service === null || $retailer === '' || $retailer === '.' || $retailer === '..') {
+            return null;
+        }
+        return $service . '/retailers/' . rawurlencode($retailer);
     }
 
     /**

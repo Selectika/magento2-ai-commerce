@@ -45,7 +45,7 @@ class Config
      * Public settings of the home page discovery links for one store view. Off until the connection and the feature are
      * both switched on; none of these values is a secret.
      *
-     * @return array{enabled: bool, retailer: string, mcpOrigin: string, storefrontDocuments: string}
+     * @return array{enabled: bool, retailer: string, mcpOrigin: string, storefrontDocuments: string, serveLlmsTxt: bool}
      */
     public function agentDiscovery(int $storeId): array
     {
@@ -54,6 +54,8 @@ class Config
             'retailer' => $this->value('connection/retailer_name', $storeId),
             'mcpOrigin' => $this->value('agent_discovery/mcp_origin', $storeId),
             'storefrontDocuments' => $this->value('agent_discovery/storefront_documents', $storeId),
+            // Whether this module answers /llms.txt itself. Only acts together with `enabled`.
+            'serveLlmsTxt' => $this->enabled('agent_discovery/serve_llms_txt', $storeId),
         ];
     }
 
