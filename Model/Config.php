@@ -42,15 +42,17 @@ class Config
     }
 
     /**
-     * Public settings of the home page discovery links for one store view. Off until the connection and the feature are
-     * both switched on; none of these values is a secret.
+     * Public discovery settings for one store view. Both the connection and discovery must be active.
      *
-     * @return array{enabled: bool, retailer: string, mcpOrigin: string, storefrontDocuments: string, serveLlmsTxt: bool}
+     * @return array{enabled: bool, retailer: string, mcpOrigin: string, storefrontDocuments: string, serveLlmsTxt: bool, productMarkdown: bool}
      */
     public function agentDiscovery(int $storeId): array
     {
+        $enabled = $this->enabled('agent_discovery/enabled', $storeId);
         return [
-            'enabled' => $this->enabled('agent_discovery/enabled', $storeId),
+            'enabled' => $enabled,
+            'productMarkdown' => $enabled && $this->value('catalog/enabled', $storeId) === '1'
+                && $this->value('agent_discovery/product_markdown', $storeId) === '1',
             'retailer' => $this->value('connection/retailer_name', $storeId),
             'mcpOrigin' => $this->value('agent_discovery/mcp_origin', $storeId),
             'storefrontDocuments' => $this->value('agent_discovery/storefront_documents', $storeId),

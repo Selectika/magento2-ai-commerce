@@ -250,8 +250,29 @@ store cannot serve. The table is shared with the WordPress, Shopify and custom-h
 (`agentDiscoveryLinks` in `@slk/lib_gam/agent-commerce` and `plugins/custom/agent-commerce/php/DiscoveryLinks.php`); inside the
 monorepo `tests/agent-discovery.php` compares this module's `Model/DiscoveryLinks.php` with that PHP helper.
 
-Enable it only once Selectika has published the retailer's hosted documents (open the four URLs first); the links must
-not point at pages that return 404.
+Check that Selectika has published the four hosted documents for your store before enabling discovery.
+
+### Product Markdown alternate
+
+When the connection, agent discovery and catalog export are active, eligible product pages include one alternate
+in the original HTML head by default. A reader can follow it without the loader, JavaScript or an MCP client.
+The module uses the standard feed mapping from `examples/feed.json`, where `parent_sku` is the Selectika item ID.
+For example, for retailer `my-shop` and SKU `ABC-123`, a product page includes
+
+```html
+<link rel="alternate" type="text/markdown" title="Product information and recommendations" href="https://mcp.selectika.com/retailers/my-shop/products/ABC-123.md">
+```
+
+The product handle `catalog_product_view` uses the current store view's enabled, visible simple, configurable, virtual
+or downloadable product. It reads the persisted parent SKU regardless of shopper options. No visitor data, network
+requests or recommendation calculations enter rendering. The link points directly to the hosted document. It leaves
+the store's URLs, response format, canonical tag and language alternates unchanged.
+
+Before upgrading, check the public product document and its canonical URL for a configurable product in each
+connected store view. Select **No** for **Link to Markdown on product pages** if documents are private or unavailable,
+if Selectika uses a different item ID mapping, if you restrict product pages by customer group or if the theme
+already supplies a Markdown alternate. This switch controls the module's output in the original HTML. The browser
+loader has separate discovery controls and preserves any Markdown alternate already in the head.
 
 ### Configuration
 
@@ -263,12 +284,12 @@ nothing here is a secret and no token is stored.
 | Enable agent discovery links | No | Needs **Enable connection** = Yes and the **Selectika retailer name** (Selectika account group) |
 | Commerce service HTTPS origin | `https://mcp.selectika.com` | Plain `https://` origin; anything else is rejected on save. Separate from the cart transfer origin, which has no default |
 | Documents this store serves itself | empty | Comma-separated `agents.md`, `llms.txt`. List one only if your web server really answers it at the store's own domain root; its link then points at `https://<store host>/agents.md` instead of the hosted copy. `openapi.json` and `api-catalog` always stay hosted |
-
 | Answer /llms.txt from this store | Yes | Only acts while agent discovery links are enabled. The store answers `https://<store host>/llms.txt` itself (below). Switch to No on a store that already has its own llms.txt route or extension |
+| Link to Markdown on product pages | Yes | Requires agent discovery, catalog export and a published product document mapped by parent SKU. Can be disabled independently per store view. |
 
-Output rules, identical on every platform: nothing is printed unless both the store view's secure base URL and the
-commerce origin are plain `https://` URLs without credentials, query or fragment; every attribute is HTML-escaped; the
-retailer name is URL-encoded; a relation is never repeated. A blank origin falls back to the default.
+Both the store view's secure base URL and the commerce origin must be `https://` URLs without credentials, query or
+fragment. The module escapes attributes and URL-encodes the retailer name and exact product ID. A blank origin uses
+the default.
 
 ### Store `/llms.txt`
 
@@ -310,16 +331,14 @@ headers did not. **The `<link>` tags are the authoritative channel; the header i
 
 ### Cache safety
 
-The output depends only on the store view and the public settings above: no session, customer, cookie, cart or request
-host. It is therefore the same for every visitor and safe inside the full page cache. The block (`Block/AgentDiscovery.php`)
-is cacheable, its cache key holds the store view, base URL, page, every setting and the module version, and it carries the
-full page cache tags `selectika_agent_discovery` and `selectika_agent_discovery_<store id>`. Saving any setting the links
-depend on (the three fields above, **Enable connection** and **Selectika retailer name**) saves through
-`Model/Config/DiscoveryCache` (the origin field uses its validating subclass `DiscoveryOrigin`), which makes Magento dispatch its standard clean-by-tag event for those tags; the built-in
-cache and Varnish observers act on that event. Magento performs that clean while it saves the setting, so a home page
-request in the same moment can still be cached with the old tags. If the home page shows old tags after a save, or after
-changing a value outside the admin (`bin/magento config:set`, `config.php`, environment variables), run
-`bin/magento cache:clean full_page block_html`.
+The block (`Block/AgentDiscovery.php`) uses the current store view, public settings and, for product pages,
+the public catalog item. The home page uses a separate block cache. Product links use the full page cache only
+and include Magento's product identity tag. Both pages carry the discovery tags `selectika_agent_discovery`
+and `selectika_agent_discovery_<store id>`. Changes to discovery settings, the connection, retailer name
+or catalog export switch use `Model/Config/DiscoveryCache` or its validating subclass `DiscoveryOrigin`.
+Saving through the admin triggers tag invalidation. If a concurrent request still shows the old tags,
+or after an upgrade or settings change outside the admin, run `bin/magento cache:clean full_page block_html`
+and purge affected HTML from any external caches.
 
 ### Verify on the store
 
@@ -328,11 +347,14 @@ curl -si https://shop.example/llms.txt | head -12   # 200, text/plain, starts wi
 curl -s https://shop.example/ | grep -i 'rel="api-catalog"'
 curl -s https://shop.example/ | grep -Eio '<link rel="(service-desc|service-doc|describedby|api-catalog)"[^>]*>'
 curl -sI https://shop.example/ | grep -i '^link:'
+curl -s https://shop.example/product.html | grep -i 'rel="alternate" type="text/markdown"'
+curl -sI https://mcp.selectika.com/retailers/my-shop/products/ABC-123.md
 ```
 
-The first two must print the tags (four lines for the second). The third may be empty on a page served from the full page
-cache; run it with a cold and a warm cache to see the caveat above. A missing tag is a configuration or theme problem. Check
-that a product or category page prints none.
+Replace the sample URLs with your store and product. Test with cold and warm page caches. The home page should
+contain all four tags. Its header may be absent on a cache hit. Verify that each of two different product pages
+contains one Markdown alternate for its own SKU, that the document returns 200 with the expected canonical URL
+and that category pages have no product alternate.
 
 ### Limits
 
@@ -341,7 +363,7 @@ that a product or category page prints none.
   file changes the result; check with `curl -i https://shop.example/llms.txt`. Not yet run in a real Magento build: the
   router forward, the full page cache behaviour of the raw response and the store-name lookup are covered by stubs only.
 
-- Home page only. A store whose home page is another module's page or the `cms_index_defaultindex` handle prints nothing.
+- Only the `cms_index_index` handle prints the four home page links. Other home page handles need theme integration.
 - The tags need the core `head.additional` block (present in Luma, Blank and their child themes). A custom theme that
   removes it prints nothing.
 - Tags printed by a theme or another extension are not detected. If one of these relations is already hand-placed in the
@@ -625,8 +647,8 @@ two store-view snapshots; follow every authenticated page while publishing anoth
 verify bad token/HTTP/stale generation failures; compare complete feed identities and totals.
 Test full-page cache across two shoppers without private HTML, consent grant/revoke, two variants
 of the same parent, cart reload, checkout/order success reload, store switch and native-vs-widget
-analytics. With discovery enabled, view the home page source with a cold and a warm full page cache and check the four tags,
-the `Link` header and that other pages print none. Then validate one explicitly approved description through Selectika's existing review
+analytics. With discovery enabled, check the home links and product alternates with cold and warm caches as described
+above. Then validate one explicitly approved description through Selectika's existing review
 flow and the target store-view REST readback. Source checks alone do not establish runtime readiness.
 
 Official references: [Magento module registration](https://developer.adobe.com/commerce/php/development/build/component-registration/),

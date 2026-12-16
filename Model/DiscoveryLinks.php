@@ -6,12 +6,11 @@ namespace Selectika\AiCommerce\Model;
 use InvalidArgumentException;
 
 /**
- * Home page discovery links for AI agents (RFC 8288 web linking, RFC 8631 service-desc/service-doc, RFC 9727 api-catalog).
+ * Store and product discovery links for AI agents.
  *
  * Mirrors `agentDiscoveryLinks` in `@slk/lib_gam/agent-commerce` and its PHP twin
  * `plugins/custom/agent-commerce/php/DiscoveryLinks.php`. It reads nothing from Magento, so every rule runs without a
- * framework. Nothing here depends on a visitor: the output is identical for every request to one store view, which is
- * what makes it safe inside the full page cache.
+ * framework. The same page in one store view gives the same output for every visitor.
  */
 class DiscoveryLinks
 {
@@ -20,7 +19,7 @@ class DiscoveryLinks
     /** Root documents a storefront may answer itself. Anything else always links to the hosted copy. */
     public const STOREFRONT_DOCUMENTS = ['agents.md', 'llms.txt'];
 
-    /** Full page cache tag carried by the home page block and cleaned when a discovery setting is saved. */
+    /** Full page cache tag carried by the discovery block and cleaned when a discovery setting is saved. */
     public const CACHE_TAG = 'selectika_agent_discovery';
 
     /** @return string The store-view tag, for a setting saved at store-view scope. */
@@ -108,6 +107,29 @@ class DiscoveryLinks
             $this->storefrontDocuments((string) ($settings['storefrontDocuments'] ?? '')),
             $presentRels
         );
+    }
+
+    /** An exact catalog ID, encoded once. Leave ownership of the server-rendered link with Magento. */
+    public function productHeadHtml(array $settings, string $itemId): string
+    {
+        if (empty($settings['enabled']) || empty($settings['productMarkdown'])
+            || $this->origin((string) ($settings['storefront'] ?? '')) === '') {
+            return '';
+        }
+        $retailer = trim((string) ($settings['retailer'] ?? ''));
+        $origin = trim((string) ($settings['mcpOrigin'] ?? ''));
+        // The commerce host counts UTF-16 code units, two bytes each. Reject malformed UTF-8 before converting.
+        if (preg_match('~[\p{Cc}/\\\\]~u', $retailer) !== 0 || preg_match('~[\p{Cc}/\\\\]~u', $itemId) !== 0
+            || preg_match('/^[\s\x{FEFF}]*$/u', $itemId) || $itemId === '.' || $itemId === '..'
+            || strlen(mb_convert_encoding($itemId, 'UTF-16LE', 'UTF-8')) > 400) {
+            return '';
+        }
+        $base = $this->retailerBase($origin === '' ? self::DEFAULT_MCP_ORIGIN : $origin, $retailer);
+        if ($base === null) {
+            return '';
+        }
+        return '<link rel="alternate" type="text/markdown" title="Product information and recommendations" href="'
+            . $this->escape($base . '/products/' . rawurlencode($itemId) . '.md') . '">';
     }
 
     /**

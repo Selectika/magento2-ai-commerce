@@ -7,7 +7,7 @@ use Magento\Framework\UrlInterface;
 use Magento\Store\Model\StoreManagerInterface;
 
 /**
- * The home page discovery links of the current store view. The head block and the Link header observer both read it,
+ * The discovery settings of the current store view. The head block and the Link header observer both read it,
  * so the two channels cannot drift. It uses only the store view and its public settings: no session, customer or cart.
  */
 class StoreDiscovery
@@ -21,7 +21,7 @@ class StoreDiscovery
     }
 
     /**
-     * @return array{enabled: bool, retailer: string, mcpOrigin: string, storefrontDocuments: string, serveLlmsTxt: bool, storefront: string, storeId: int}
+     * @return array{enabled: bool, retailer: string, mcpOrigin: string, storefrontDocuments: string, serveLlmsTxt: bool, productMarkdown: bool, storefront: string, storeId: int}
      */
     public function settings(): array
     {
